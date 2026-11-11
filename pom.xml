@@ -110,6 +110,12 @@
 			<artifactId>hutool-all</artifactId>
 			<version>5.8.25</version>
 		</dependency>
+		<!-- JSch：运维模块的 SSH 指标采集与远程重启 -->
+		<dependency>
+			<groupId>com.github.mwiede</groupId>
+			<artifactId>jsch</artifactId>
+			<version>0.2.20</version>
+		</dependency>
 		<!-- webp-imageio用于对 WebP 格式图像的读写操作 -->
 		<dependency>
 			<groupId>org.sejda.imageio</groupId>
