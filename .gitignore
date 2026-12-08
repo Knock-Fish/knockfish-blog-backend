@@ -36,6 +36,9 @@ private_key.pem
 # 部署环境变量文件（含真实密钥；*.env.example 模板不受此规则影响，可正常提交）
 .env
 deploy/.env
+knockfish.env
+deploy/*.env
+!deploy/*.env.example
 
 # 运维模块的本地备份产物（整库 dump，含真实数据，不入库）
 backup/
