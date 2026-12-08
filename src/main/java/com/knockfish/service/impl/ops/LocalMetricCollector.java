@@ -45,40 +45,54 @@ public class LocalMetricCollector {
             long totalSwap = safe(() -> osBean.getTotalSwapSpaceSize());
             long freeSwap = safe(() -> osBean.getFreeSwapSpaceSize());
             snapshot.setSwap(totalSwap > 0 ? rate(totalSwap - freeSwap, totalSwap) : 0);
-
-            fillDisk(snapshot);
-            snapshot.setUptime(formatSeconds(
-                    Duration.ofMillis(ManagementFactory.getRuntimeMXBean().getUptime()).getSeconds()) + "（进程）");
         } catch (Exception e) {
-            log.warn("[OpsServer] 本机指标采集失败: {}", e.getMessage());
-            return MetricSnapshot.failed("local", e.getMessage());
+            // 只给前端可读文案，原始异常（含平台相关细节）留在日志里
+            log.error("[OpsServer] 本机 CPU/内存指标采集失败", e);
+            return MetricSnapshot.failed("local", "本机指标采集失败");
         }
+
+        // 磁盘与运行时长单独采集：磁盘探测失败不该把已经采到的 CPU/内存一起丢掉
+        fillDisk(snapshot);
+        snapshot.setUptime(formatSeconds(
+                Duration.ofMillis(ManagementFactory.getRuntimeMXBean().getUptime()).getSeconds()) + "（进程）");
         return snapshot;
     }
 
     private void fillDisk(MetricSnapshot snapshot) {
-        File root = pickRoot();
-        long total = root.getTotalSpace();
-        long free = root.getFreeSpace();
-        snapshot.setDiskTotalGb(round(total / 1024d / 1024 / 1024, 1));
-        snapshot.setDiskUsedGb(round((total - free) / 1024d / 1024 / 1024, 1));
-        snapshot.setDisk(rate(total - free, total));
+        try {
+            File root = resolveDiskRoot();
+            long total = root.getTotalSpace();
+            if (total <= 0) {
+                log.warn("[OpsServer] 磁盘容量读取为 0，跳过磁盘指标：{}", root);
+                return;
+            }
+            // usableSpace 是当前用户实际可写空间，比 freeSpace 更贴近"快满了"的判断
+            long usable = root.getUsableSpace();
+            snapshot.setDiskTotalGb(round(total / 1024d / 1024 / 1024, 1));
+            snapshot.setDiskUsedGb(round((total - usable) / 1024d / 1024 / 1024, 1));
+            snapshot.setDisk(rate(total - usable, total));
+        } catch (Exception e) {
+            // 磁盘属可选指标，失败只记日志，不影响卡片上已有的 CPU / 内存
+            log.warn("[OpsServer] 磁盘指标采集失败: {}", e.toString());
+        }
     }
 
-    /** 取应用所在磁盘的根（Windows 下 C:\ / E:\ 是多块盘，不能混着算） */
-    private File pickRoot() {
+    /**
+     * 取应用所在目录作为磁盘统计对象：{@link File} 的容量 API 对任意路径都返回其所在文件系统的数据。
+     *
+     * <p>不能用 {@code File.listRoots()} 再按前两个字符匹配盘符——Linux 上唯一的根是 {@code "/"}，
+     * {@code substring(0, 2)} 会抛 {@code StringIndexOutOfBoundsException: begin 0, end 2, length 1}，
+     * 而且 listRoots 在 Linux 下只有 {@code "/"}，应用装在独立分区时报的也是错盘。
+     */
+    private File resolveDiskRoot() {
         String userDir = System.getProperty("user.dir", "");
-        File[] roots = File.listRoots();
-        if (roots != null) {
-            for (File root : roots) {
-                String path = root.getAbsolutePath();
-                if (!userDir.isEmpty() && userDir.toLowerCase().startsWith(path.substring(0, 2).toLowerCase())) {
-                    return root;
-                }
+        if (!userDir.isBlank()) {
+            File dir = new File(userDir);
+            if (dir.exists()) {
+                return dir;
             }
         }
-        File fallback = new File(".");
-        return fallback;
+        return new File(".");
     }
 
     private long safe(java.util.function.LongSupplier supplier) {
