@@ -72,20 +72,23 @@ public class DashboardServiceImpl implements DashboardService {
         trend.setYear(year);
 
         List<Map<String, Object>> result;
+        List<Integer> values;
         if ("monthly".equals(period)) {
             result = articleRepository.selectMonthlyArticleCount(year);
-            trend.setLabels(buildMonthLabels(year));
+            List<String> labels = buildMonthLabels(year);
+            trend.setLabels(labels);
+            values = alignValuesByKey(labels, result, row -> formatKey(row.get("month")));
         } else if ("weekly".equals(period)) {
             result = articleRepository.selectWeeklyArticleCount(year);
-            trend.setLabels(buildWeekLabels(year));
+            List<String> labels = buildWeekLabels(year);
+            trend.setLabels(labels);
+            values = alignValuesByKey(labels, result,
+                    row -> row.get("week") == null ? null : "第" + ((Number) row.get("week")).intValue() + "周");
         } else {
             result = articleRepository.selectYearlyArticleCount();
-            trend.setLabels(buildYearLabels());
-        }
-
-        List<Integer> values = new ArrayList<>();
-        for (Map<String, Object> map : result) {
-            values.add(((Number) map.get("count")).intValue());
+            List<String> labels = buildYearLabels();
+            trend.setLabels(labels);
+            values = alignValuesByKey(labels, result, row -> formatKey(row.get("year")));
         }
         trend.setValues(values);
 
@@ -139,6 +142,32 @@ public class DashboardServiceImpl implements DashboardService {
             return ((CustomUserDetails) authentication.getPrincipal()).getUserId();
         }
         return 0L;
+    }
+
+    private String formatKey(Object key) {
+        return key == null ? null : String.valueOf(key);
+    }
+
+    private List<Integer> alignValuesByKey(List<String> labels, List<Map<String, Object>> rows,
+                                           java.util.function.Function<Map<String, Object>, String> keyExtractor) {
+        Map<String, Integer> countByKey = new java.util.HashMap<>();
+        if (rows != null) {
+            for (Map<String, Object> row : rows) {
+                Object count = row.get("count");
+                if (count == null) {
+                    continue;
+                }
+                String key = keyExtractor.apply(row);
+                if (key != null) {
+                    countByKey.put(key, ((Number) count).intValue());
+                }
+            }
+        }
+        List<Integer> values = new ArrayList<>(labels.size());
+        for (String label : labels) {
+            values.add(countByKey.getOrDefault(label, 0));
+        }
+        return values;
     }
 
     private List<String> buildMonthLabels(int year) {
