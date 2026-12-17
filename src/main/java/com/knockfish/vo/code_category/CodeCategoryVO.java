@@ -12,6 +12,7 @@ public class CodeCategoryVO {
     private Long codeCategoryId;
     private String codeCategoryName;
     private int sort;
+    private Integer snippetCount;
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime createTime;
 }

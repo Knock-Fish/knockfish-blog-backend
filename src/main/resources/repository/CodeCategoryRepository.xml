@@ -4,12 +4,13 @@
         "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.knockfish.repository.CodeCategoryRepository">
     <select id="selectList" resultType="CodeCategoryVO">
-        select code_category_id, code_category_name, sort, create_time
-        from code_category
+        select cc.code_category_id, cc.code_category_name, cc.sort, cc.create_time,
+               (select count(*) from code_snippet cs where cs.code_category_id = cc.code_category_id) as snippet_count
+        from code_category cc
         <where>
-            <if test="codeCategoryName != null">code_category_name like concat('%', #{codeCategoryName}, '%')</if>
+            <if test="codeCategoryName != null">cc.code_category_name like concat('%', #{codeCategoryName}, '%')</if>
         </where>
-        order by sort, code_category_id
+        order by cc.sort, cc.code_category_id
     </select>
 
     <select id="selectMenuList" resultType="CodeCategoryMenuVO">
